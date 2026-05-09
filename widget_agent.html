@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fiche agent – Formations & Compétences</title>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 13px; color: #1a1a1a; background: #f7f7f5; padding: 12px; min-height: 100vh;
+}
+#empty {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; height: 200px; color: #888; gap: 8px;
+}
+#loading {
+  display: flex; align-items: center; justify-content: center;
+  height: 120px; color: #888; font-size: 12px; gap: 8px;
+}
+.spinner {
+  width: 16px; height: 16px; border: 2px solid #e8e8e4;
+  border-top-color: #0F6E56; border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.card {
+  background: #fff; border: 1px solid #e8e8e4;
+  border-radius: 10px; padding: 12px 16px; margin-bottom: 10px;
+}
+.agent-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.avatar {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 15px; flex-shrink: 0;
+}
+.agent-name { font-weight: 600; font-size: 15px; }
+.agent-sub { font-size: 11px; color: #666; margin-top: 2px; }
+.badges { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+.badge {
+  padding: 2px 9px; border-radius: 99px;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px; margin-top: 10px;
+}
+.stat { background: #f7f7f5; border-radius: 8px; padding: 8px 10px; }
+.stat-label { font-size: 10px; color: #888; margin-bottom: 3px; }
+.stat-val { font-size: 14px; font-weight: 600; }
+.tabs {
+  display: flex; border-bottom: 1px solid #e8e8e4; margin-bottom: 10px;
+}
+.tab {
+  padding: 7px 14px; cursor: pointer; font-size: 13px; color: #888;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+  display: flex; align-items: center; gap: 5px;
+  background: none; border-top: none; border-left: none; border-right: none;
+  font-family: inherit;
+}
+.tab.active { color: #0F6E56; border-bottom-color: #0F6E56; font-weight: 500; }
+.count-pill {
+  background: #f0f0ee; color: #888;
+  font-size: 10px; padding: 1px 6px; border-radius: 99px;
+}
+.filters { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+.filter-btn {
+  padding: 3px 10px; border-radius: 99px; font-size: 11px; cursor: pointer;
+  border: 1px solid #e8e8e4; background: #fff; color: #666; font-family: inherit;
+}
+.filter-btn.active {
+  border-color: #0F6E56; background: #E1F5EE; color: #0F6E56; font-weight: 500;
+}
+.fo-row {
+  background: #fff; border: 1px solid #e8e8e4; border-radius: 8px;
+  border-left-width: 3px; padding: 9px 12px; margin-bottom: 6px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.fo-icon { font-size: 16px; flex-shrink: 0; }
+.fo-main { flex: 1; min-width: 0; }
+.fo-name { font-weight: 500; font-size: 13px; }
+.fo-meta { font-size: 11px; color: #888; margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.theme-pill { padding: 1px 6px; border-radius: 4px; font-size: 10px; background: #f0f0ee; color: #666; }
+.comp-row {
+  background: #fff; border: 1px solid #e8e8e4; border-radius: 8px;
+  border-left-width: 3px; padding: 9px 12px; margin-bottom: 6px;
+}
+.comp-header { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.comp-name { font-weight: 500; font-size: 13px; flex: 1; }
+.comp-meta { font-size: 11px; color: #888; margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.comp-levels { margin-top: 8px; display: flex; gap: 14px; flex-wrap: wrap; }
+.level-label { font-size: 10px; color: #888; margin-bottom: 3px; }
+.level-bar { display: flex; gap: 3px; align-items: center; }
+.pip { width: 13px; height: 5px; border-radius: 3px; }
+.level-text { font-size: 10px; color: #666; margin-left: 4px; }
+.empty-section { color: #999; font-size: 12px; padding: 16px 0; text-align: center; }
+</style>
+</head>
+<body>
+
+<div id="empty">
+  <span style="font-size:32px;opacity:.3">👤</span>
+  <span>Sélectionnez un agent dans la grille</span>
+</div>
+
+<div id="loading" style="display:none">
+  <div class="spinner"></div> Chargement…
+</div>
+
+<div id="content" style="display:none">
+  <div class="card">
+    <div class="agent-header">
+      <div class="avatar" id="avatar"></div>
+      <div>
+        <div class="agent-name" id="agent-name"></div>
+        <div class="agent-sub"  id="agent-sub"></div>
+      </div>
+      <div class="badges" id="badges"></div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-fo"   onclick="switchTab('fo')">
+      📅 Formations <span class="count-pill" id="count-fo">0</span>
+    </button>
+    <button class="tab"        id="tab-comp" onclick="switchTab('comp')">
+      ⭐ Compétences <span class="count-pill" id="count-comp">0</span>
+    </button>
+  </div>
+
+  <div id="panel-fo">
+    <div class="filters">
+      <button class="filter-btn active" onclick="filterFo('all',this)">Toutes</button>
+      <button class="filter-btn"        onclick="filterFo('effectuee',this)">Effectuées</button>
+      <button class="filter-btn"        onclick="filterFo('afgsu',this)">AFGSU</button>
+      <button class="filter-btn"        onclick="filterFo('annulee',this)">Annulées</button>
+    </div>
+    <div id="list-fo"></div>
+  </div>
+
+  <div id="panel-comp" style="display:none">
+    <div class="filters" id="filters-comp"></div>
+    <div id="list-comp"></div>
+  </div>
+</div>
+
+<script>
+const METIER_STYLE = {
+  IDE:         { bg:'#E1F5EE', color:'#0F6E56', border:'#5DCAA5' },
+  AS:          { bg:'#EEEDFE', color:'#3C3489', border:'#7F77DD' },
+  'Officière': { bg:'#FAEEDA', color:'#633806', border:'#EF9F27' },
+};
+const AFGSU_STYLE = {
+  'AFGSU valide':            { bg:'#EAF3DE', color:'#3B6D11' },
+  'AFGSU en cours':          { bg:'#E6F1FB', color:'#185FA5' },
+  'AFGSU à confirmer':       { bg:'#FAEEDA', color:'#854F0B' },
+  'Recyclage AFGSU à faire': { bg:'#FAECE7', color:'#993C1D' },
+  'AFGSU périmée':           { bg:'#FCEBEB', color:'#A32D2D' },
+  'AFGSU recyclée':          { bg:'#F1EFE8', color:'#5F5E5A' },
+};
+const CRIT_STYLE = {
+  'Compétence base métier':                              { bg:'#EAF3DE', color:'#3B6D11' },
+  'Compétence critique pour le service':                 { bg:'#FAEEDA', color:'#633806' },
+  "Compétence Obligatoire / critique pour l'instituion": { bg:'#FCEBEB', color:'#A32D2D' },
+  'Compétence spécifique':                               { bg:'#E6F1FB', color:'#185FA5' },
+};
+const NIVEAU_LABELS = ['Non formé','Observé','À améliorer','À consolider','Autonome','Référent','Formateur'];
+const NIVEAU_COLORS = ['#B4B2A9','#85B7EB','#FAC775','#EF9F27','#5DCAA5','#1D9E75','#0F6E56'];
+const THEME_COLORS  = {
+  Urgences:'#FCEBEB','Soin technique':'#E1F5EE',Logiciel:'#E6F1FB',
+  'Andragogie / tutorat':'#EEEDFE','Soin relationnel':'#FAEEDA',Sécurité:'#F1EFE8',
+};
+
+let allFo = [], allComp = [];
+let foFilter = 'all', compFilter = 'all', lastId = null;
+
+function show(id){ document.getElementById(id).style.display = ''; }
+function hide(id){ document.getElementById(id).style.display = 'none'; }
+
+function fmt(d) {
+  if (!d) return '—';
+  try {
+    const dt = typeof d === 'number' ? new Date(d * 86400000) : new Date(d);
+    return dt.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+  } catch { return d; }
+}
+
+function mkBadge(label, bg, color, border) {
+  const s = document.createElement('span');
+  s.className = 'badge';
+  s.textContent = label;
+  s.style.background = bg;
+  s.style.color = color;
+  if (border) s.style.border = '1px solid ' + border;
+  return s;
+}
+
+function renderHeader(agent, fo, comp) {
+  const ms = METIER_STYLE[agent.metier] || {bg:'#f0f0ee',color:'#666',border:'#ccc'};
+  const av = document.getElementById('avatar');
+  av.textContent = ((agent.prenom||'?')[0]+(agent.nom||'?')[0]).toUpperCase();
+  av.style.cssText = `background:${ms.bg};color:${ms.color};border:2px solid ${ms.border}`;
+
+  document.getElementById('agent-name').textContent = agent.prenom+' '+agent.nom;
+  document.getElementById('agent-sub').textContent  = [agent.matricule,agent.mail].filter(Boolean).join(' · ');
+
+  const bdg = document.getElementById('badges');
+  bdg.innerHTML = '';
+  if (agent.metier) bdg.appendChild(mkBadge(agent.metier, ms.bg, ms.color, ms.border));
+  if (agent.statut) bdg.appendChild(mkBadge(agent.statut, '#f0f0ee','#555'));
+  if (agent.faction) {
+    const fc = agent.faction==='Jour'?{bg:'#FAEEDA',color:'#633806'}:{bg:'#E6F1FB',color:'#185FA5'};
+    bdg.appendChild(mkBadge(agent.faction, fc.bg, fc.color));
+  }
+
+  const active = fo.filter(f=>!f.annulee);
+  const nEff   = active.filter(f=>f.effectuee).length;
+  const nVal   = comp.filter(c=>c.validation).length;
+  const nMoy   = comp.length ? (comp.reduce((s,c)=>s+(c.niveau||0),0)/comp.length).toFixed(1) : '—';
+  const afgsuF = fo.find(f=>f.afgsu&&!f.annulee);
+
+  document.getElementById('stats').innerHTML = [
+    {l:'Formations effectuées', v:`${nEff} / ${active.length}`},
+    {l:'Compétences validées',  v:`${nVal} / ${comp.length}`},
+    {l:'Niveau moyen',          v: nMoy},
+    {l:'AFGSU',                 v: afgsuF ? (afgsuF.afgsu_valide||'—') : 'Aucune'},
+  ].map(s=>`<div class="stat"><div class="stat-label">${s.l}</div><div class="stat-val">${s.v}</div></div>`).join('');
+}
+
+function foStatusBadge(f) {
+  if (f.annulee) return mkBadge('Annulée','#F1EFE8','#5F5E5A');
+  if (f.afgsu && f.afgsu_valide) {
+    const s = AFGSU_STYLE[f.afgsu_valide]||{bg:'#f0f0ee',color:'#666'};
+    return mkBadge(f.afgsu_valide, s.bg, s.color);
+  }
+  if (f.effectuee) return mkBadge('Effectuée','#EAF3DE','#3B6D11');
+  if (f.confirmee) return mkBadge('Confirmée','#E6F1FB','#185FA5');
+  return mkBadge('Planifiée','#FAEEDA','#854F0B');
+}
+
+function renderFo() {
+  let list = allFo;
+  if (foFilter==='effectuee') list = list.filter(f=>f.effectuee&&!f.annulee);
+  else if (foFilter==='afgsu') list = list.filter(f=>f.afgsu);
+  else if (foFilter==='annulee') list = list.filter(f=>f.annulee);
+  const el = document.getElementById('list-fo');
+  if (!list.length) { el.innerHTML='<div class="empty-section">Aucune formation.</div>'; return; }
+  el.innerHTML = '';
+  list.forEach(f => {
+    const bc = f.annulee?'#B4B2A9':f.afgsu?'#0F6E56':'#378ADD';
+    const row = document.createElement('div');
+    row.className = 'fo-row';
+    row.style.borderLeftColor = bc;
+    if (f.annulee) row.style.opacity = '0.65';
+
+    const main = document.createElement('div');
+    main.className = 'fo-main';
+    const nm = document.createElement('div');
+    nm.className = 'fo-name';
+    nm.textContent = f.nom;
+    if (f.annulee) nm.style.textDecoration = 'line-through';
+    const meta = document.createElement('div');
+    meta.className = 'fo-meta';
+    meta.textContent = fmt(f.date);
+    if (f.theme) {
+      const p = document.createElement('span');
+      p.className = 'theme-pill';
+      p.textContent = f.theme;
+      p.style.background = THEME_COLORS[f.theme]||'#f0f0ee';
+      meta.appendChild(p);
+    }
+    main.appendChild(nm); main.appendChild(meta);
+
+    const ico = document.createElement('span');
+    ico.className = 'fo-icon';
+    ico.textContent = f.afgsu ? '🛡' : '📅';
+
+    row.appendChild(ico); row.appendChild(main); row.appendChild(foStatusBadge(f));
+    el.appendChild(row);
+  });
+}
+
+function renderComp() {
+  let list = allComp;
+  if (compFilter !== 'all') list = list.filter(c=>c.criticite===compFilter);
+  const el = document.getElementById('list-comp');
+  if (!list.length) { el.innerHTML='<div class="empty-section">Aucune compétence.</div>'; return; }
+  el.innerHTML = '';
+  list.forEach(c => {
+    const cs = CRIT_STYLE[c.criticite]||{bg:'#f0f0ee',color:'#666'};
+    const row = document.createElement('div');
+    row.className = 'comp-row';
+    row.style.borderLeftColor = cs.color;
+
+    const hdr = document.createElement('div');
+    hdr.className = 'comp-header';
+    const nm = document.createElement('div');
+    nm.className = 'comp-name';
+    nm.textContent = c.competence;
+    const vi = document.createElement('span');
+    vi.style.fontSize = '14px';
+    vi.textContent = c.validation ? '✅' : '⬜';
+    hdr.appendChild(nm); hdr.appendChild(vi);
+
+    const meta = document.createElement('div');
+    meta.className = 'comp-meta';
+    const cb = mkBadge(c.criticite, cs.bg, cs.color);
+    cb.style.fontSize = '10px';
+    meta.appendChild(cb);
+    if (c.categorie) { const sp=document.createElement('span'); sp.textContent=c.categorie; meta.appendChild(sp); }
+    if (c.evaluateur) { const sp=document.createElement('span'); sp.textContent=`👤 ${c.evaluateur} · ${fmt(c.date)}`; meta.appendChild(sp); }
+
+    const levels = document.createElement('div');
+    levels.className = 'comp-levels';
+
+    function mkBar(label, niv) {
+      const bl = document.createElement('div');
+      const lb = document.createElement('div'); lb.className='level-label'; lb.textContent=label;
+      const br = document.createElement('div'); br.className='level-bar';
+      for (let i=0;i<=6;i++) {
+        const pip=document.createElement('div'); pip.className='pip';
+        pip.style.background = i<=niv ? NIVEAU_COLORS[niv] : '#e8e8e4';
+        br.appendChild(pip);
+      }
+      const tx = document.createElement('span'); tx.className='level-text'; tx.textContent=NIVEAU_LABELS[niv]||'';
+      br.appendChild(tx);
+      bl.appendChild(lb); bl.appendChild(br);
+      return bl;
+    }
+    levels.appendChild(mkBar('Niveau évalué', c.niveau||0));
+    if (c.autoevaluation !== undefined && c.autoevaluation !== c.niveau)
+      levels.appendChild(mkBar('Autoévaluation', c.autoevaluation||0));
+
+    row.appendChild(hdr); row.appendChild(meta); row.appendChild(levels);
+    el.appendChild(row);
+  });
+}
+
+function filterFo(val, btn) {
+  foFilter = val;
+  document.querySelectorAll('#panel-fo .filter-btn').forEach(b=>b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderFo();
+}
+
+function filterComp(val, btn) {
+  compFilter = val;
+  document.querySelectorAll('#panel-comp .filter-btn').forEach(b=>b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderComp();
+}
+
+function switchTab(tab) {
+  document.getElementById('tab-fo').classList.toggle('active', tab==='fo');
+  document.getElementById('tab-comp').classList.toggle('active', tab==='comp');
+  document.getElementById('panel-fo').style.display   = tab==='fo'   ? '' : 'none';
+  document.getElementById('panel-comp').style.display = tab==='comp' ? '' : 'none';
+}
+
+// ── Grist ─────────────────────────────────────────────────────────────────
+grist.ready({ requiredAccess: 'read table' });
+
+grist.onRecord(async function(record) {
+  if (!record || !record.id) { hide('content'); hide('loading'); show('empty'); return; }
+  if (record.id === lastId) return;
+  lastId = record.id;
+
+  hide('empty'); hide('content'); show('loading');
+
+  try {
+    const agent = {
+      id:        record.id,
+      nom:       record.Nom       || '',
+      prenom:    record.Prenom    || '',
+      metier:    record.gristHelper_Display2 || '',
+      statut:    record.gristHelper_Display5 || '',
+      faction:   record.gristHelper_Display4 || '',
+      matricule: record.Matricule || '',
+      mail:      record.Mail_pro  || '',
+    };
+
+    // Formations
+    const ft = await grist.docApi.fetchTable('Prog_Val_Fo');
+    const fo = [];
+    for (let i=0; i<(ft.id||[]).length; i++) {
+      if (ft.Nom_de_l_agent[i] !== record.id) continue;
+      fo.push({
+        nom:         ft.gristHelper_Display3?.[i] || 'Formation',
+        date:        ft.Date_Debut[i],
+        effectuee:   !!ft.Effectuee[i],
+        confirmee:   !!ft.Confirmee[i],
+        annulee:     !!ft.Annulee[i],
+        afgsu:       !!ft.AFGSU[i],
+        afgsu_valide: ft.AFGSU_valide?.[i] || null,
+        theme:       ft.Theme?.[i] || '',
+      });
+    }
+    fo.sort((a,b)=>(b.date||0)-(a.date||0));
+
+    // Compétences
+    const ct = await grist.docApi.fetchTable('Competences_des_professionnels');
+    const comp = [];
+    for (let i=0; i<(ct.id||[]).length; i++) {
+      if (ct.ID_Agent[i] !== record.id) continue;
+      comp.push({
+        competence:    ct.gristHelper_Display2?.[i] || 'Compétence',
+        categorie:     ct.Categorie?.[i] || '',
+        criticite:     ct.Criticite?.[i] || '',
+        niveau:        ct.Niveau?.[i] || 0,
+        autoevaluation: ct.Autoevaluation?.[i] || 0,
+        validation:    !!ct.Validation?.[i],
+        evaluateur:    ct.Evaluateur?.[i] || null,
+        date:          ct.Date_d_evaluation?.[i] || null,
+      });
+    }
+
+    allFo = fo; allComp = comp;
+    document.getElementById('count-fo').textContent   = fo.length;
+    document.getElementById('count-comp').textContent = comp.length;
+
+    // Filtres compétences dynamiques
+    const crits = [...new Set(comp.map(c=>c.criticite).filter(Boolean))];
+    const fcEl = document.getElementById('filters-comp');
+    fcEl.innerHTML = '';
+    const ab = document.createElement('button');
+    ab.className='filter-btn active'; ab.textContent='Toutes';
+    ab.onclick = function(){ filterComp('all',this); };
+    fcEl.appendChild(ab);
+    crits.forEach(cr => {
+      const btn = document.createElement('button');
+      btn.className = 'filter-btn';
+      btn.textContent = cr.replace('Compétence ','').replace(" / critique pour l'instituion",' inst.');
+      btn.onclick = function(){ filterComp(cr,this); };
+      fcEl.appendChild(btn);
+    });
+    compFilter = 'all'; foFilter = 'all';
+    document.querySelectorAll('#panel-fo .filter-btn').forEach((b,i)=>b.classList.toggle('active',i===0));
+
+    renderHeader(agent, fo, comp);
+    renderFo(); renderComp();
+    hide('loading'); show('content');
+
+  } catch(err) {
+    console.error(err);
+    hide('loading');
+    document.getElementById('empty').innerHTML =
+      `<span style="color:#c00">Erreur : ${err.message}</span>`;
+    show('empty');
+  }
+});
+</script>
+</body>
+</html>
